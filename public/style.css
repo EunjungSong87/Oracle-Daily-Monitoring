@@ -2749,6 +2749,11 @@ textarea.dp-table-list {
 .cap-row-selected td { background: rgba(59,130,246,0.12); }
 .cap-chart { position: relative; height: 320px; }
 
+/* 백업 현황 */
+.bk-card-selected { box-shadow: 0 0 0 2px var(--primary); }
+.bk-status-ok { background-color: var(--success-soft); color: var(--success); }
+.bk-row-failed td { background: var(--danger-soft); }
+
 /* Alert Log */
 .al-nowrap { white-space: nowrap; }
 .al-msg { white-space: pre-wrap; word-break: break-all; font-family: var(--font-mono, monospace); font-size: 12px; }

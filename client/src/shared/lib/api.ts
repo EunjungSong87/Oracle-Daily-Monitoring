@@ -25,6 +25,9 @@ import type {
   AlertLogTrendPoint,
   LogReviewResult,
   LogReviewType,
+  BackupConfig,
+  BackupTrendPoint,
+  BackupView,
   CapacityConfig,
   CapacityPoint,
   CapacityView,
@@ -429,6 +432,20 @@ export async function getCapacityTrend(dbmsid: string | number, kind: string, na
 
 export function saveCapacityConfig(config: CapacityConfig): Promise<unknown> {
   return postJson('/api/capacity/config', config);
+}
+
+// ── 백업 현황 (메타데이터 DB만) ─────────────────────────────────────────────
+export function getBackupStatus(dbmsid: string | number): Promise<BackupView> {
+  return postJson('/api/backup', { dbmsid });
+}
+
+export async function getBackupTrend(dbmsid: string | number, backupType: string, days = 90): Promise<BackupTrendPoint[]> {
+  const { points } = await postJson<{ points: BackupTrendPoint[] }>('/api/backup/trend', { dbmsid, backupType, days });
+  return points;
+}
+
+export function saveBackupConfig(config: BackupConfig): Promise<unknown> {
+  return postJson('/api/backup/config', config);
 }
 
 // ── Alert Log (메타데이터 DB만) ──────────────────────────────────────────────

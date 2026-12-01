@@ -12,6 +12,7 @@ import { NavIconSprite } from './NavIconSprite';
 export type ActivePage =
   | 'dashboard'
   | 'capacity'
+  | 'backup'
   | 'alertLog'
   | 'databases'
   | 'dailyMonitoring'
@@ -33,7 +34,7 @@ export type ActivePage =
 
 const MAINTENANCE_GROUP: ActivePage[] = ['tableSpec', 'statsJob', 'ilmJob', 'dataPump', 'migrationVerify', 'logReview'];
 const COMPARE_GROUP: ActivePage[] = ['objectCompare', 'parameterCompare'];
-const MONITORING_GROUP: ActivePage[] = ['dailyMonitoring', 'scripts', 'thresholds', 'history', 'issues', 'realtime', 'capacity', 'alertLog'];
+const MONITORING_GROUP: ActivePage[] = ['dailyMonitoring', 'scripts', 'thresholds', 'history', 'issues', 'realtime', 'capacity', 'backup', 'alertLog'];
 const DAILY_MONITORING_CHILDREN: ActivePage[] = ['scripts', 'thresholds', 'history', 'issues'];
 
 interface NavItem {
@@ -84,7 +85,7 @@ export function AppHeader({ active }: Props): ReactElement {
   const maintenanceItems = visibleItems(MAINTENANCE_ITEMS);
   const compareItems = visibleItems(COMPARE_ITEMS);
   const dailyHref = show('dailyMonitoring') ? 'dailyMonitoring.html' : dailyChildren[0]?.href;
-  const monitoringHref = dailyHref ?? (show('realtime') ? 'realtimeMonitoring.html' : show('capacity') ? 'capacity.html' : show('alertLog') ? 'alertLog.html' : undefined);
+  const monitoringHref = dailyHref ?? (show('realtime') ? 'realtimeMonitoring.html' : show('capacity') ? 'capacity.html' : show('backup') ? 'backup.html' : show('alertLog') ? 'alertLog.html' : undefined);
 
   const monitoringGroupActive = MONITORING_GROUP.includes(active);
   const dailyMonitoringExtra =
@@ -193,6 +194,16 @@ export function AppHeader({ active }: Props): ReactElement {
                           <use href="#ic-db" />
                         </svg>
                         용량 추이
+                      </a>
+                    </li>
+                  )}
+                  {show('backup') && (
+                    <li>
+                      <a href="backup.html" className={`nav-accent-7${active === 'backup' ? ' current' : ''}`}>
+                        <svg className="nav-icon" viewBox="0 0 16 16">
+                          <use href="#ic-archive" />
+                        </svg>
+                        백업 현황
                       </a>
                     </li>
                   )}

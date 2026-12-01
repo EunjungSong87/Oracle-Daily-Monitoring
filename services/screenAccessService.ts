@@ -10,6 +10,7 @@ export type ScreenKey =
   | 'dashboard'
   | 'databases'
   | 'capacity'
+  | 'backup'
   | 'alertLog'
   | 'dailyMonitoring'
   | 'scripts'
@@ -44,6 +45,7 @@ const SCREENS: ScreenDef[] = [
   { key: 'history', label: '점검 이력', group: '모니터링', page: 'history.html', defaultRole: 'VIEWER' },
   { key: 'issues', label: '이슈 티켓', group: '모니터링', page: 'issues.html', defaultRole: 'VIEWER' },
   { key: 'capacity', label: '용량 추이', group: '모니터링', page: 'capacity.html', defaultRole: 'VIEWER' },
+  { key: 'backup', label: '백업 현황', group: '모니터링', page: 'backup.html', defaultRole: 'VIEWER' },
   { key: 'alertLog', label: 'Alert Log 오류', group: '모니터링', page: 'alertLog.html', defaultRole: 'VIEWER' },
   { key: 'realtime', label: '실시간 모니터링', group: '모니터링', page: 'realtimeMonitoring.html', defaultRole: 'VIEWER' },
   { key: 'tableSpec', label: '테이블 명세서', group: '운영 관리', page: 'tableSpec.html', defaultRole: 'DBA' },

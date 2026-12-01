@@ -36,6 +36,7 @@ export default defineConfig({
         dashboard: fileURLToPath(new URL('./index.html', import.meta.url)),
         databases: fileURLToPath(new URL('./databases.html', import.meta.url)),
         capacity: fileURLToPath(new URL('./capacity.html', import.meta.url)),
+        backup: fileURLToPath(new URL('./backup.html', import.meta.url)),
         alertLog: fileURLToPath(new URL('./alertLog.html', import.meta.url)),
         scripts: fileURLToPath(new URL('./monitoringScript.html', import.meta.url)),
         thresholds: fileURLToPath(new URL('./monitoringThresholds.html', import.meta.url)),

@@ -7,6 +7,7 @@ export type ScreenKey =
   | 'dashboard'
   | 'databases'
   | 'capacity'
+  | 'backup'
   | 'alertLog'
   | 'dailyMonitoring'
   | 'scripts'
@@ -1000,6 +1001,41 @@ export interface CapacityPoint {
   day: string;
   used: number;
   max: number;
+}
+
+// ── Monitoring > 백업 현황 (services/backupService.ts) ──
+export interface BackupConfig {
+  retentionDays: number;
+  alertHours: number;
+}
+
+export interface BackupStatusItem {
+  backupType: string; // V$RMAN_BACKUP_JOB_DETAILS.INPUT_TYPE (DB FULL, DB INCR, ARCHIVELOG, ...)
+  lastStatus: string;
+  lastStart: string;
+  lastSuccessAt: string | null;
+  hoursSinceSuccess: number | null;
+  delayed: boolean;
+  lastDurationSec: number | null;
+  lastOutputGb: number | null;
+  failed7d: number;
+}
+
+export interface BackupView {
+  available: boolean;
+  config: BackupConfig;
+  items: BackupStatusItem[];
+}
+
+export interface BackupTrendPoint {
+  backupType: string;
+  status: string;
+  success: boolean;
+  startTime: string;
+  endTime: string | null;
+  durationSec: number | null;
+  inputGb: number | null;
+  outputGb: number | null;
 }
 
 // ── Monitoring > Alert Log (services/alertLogService.ts) ──

@@ -12,6 +12,7 @@ import type oracledb from 'oracledb';
 import { CALL_TIMEOUT_MS, classifyTargetError } from '../models/targetDbTimeouts';
 import * as historyModel from '../models/historyModel';
 import * as capacityService from './capacityService';
+import * as backupService from './backupService';
 import * as alertLogService from './alertLogService';
 import * as issuesModel from '../models/issuesModel';
 import * as notifyService from './notifyService';
@@ -260,6 +261,9 @@ async function getMonResult(
     if (triggerType === 'SCHEDULED' && targetConnection) {
       const capacityTask = await capacityService.collectForScheduled(targetConnection, dbmsid.dbmsid, dbconfig[6]);
       if (capacityTask) results.push(capacityTask);
+      // RMAN 백업 이력도 같은 커넥션으로 쌓고, backup_type별 지연을 가상 태스크로 붙인다 (best-effort).
+      const backupTask = await backupService.collectForScheduled(targetConnection, dbmsid.dbmsid, dbconfig[6]);
+      if (backupTask) results.push(backupTask);
       await alertLogService.collectForScheduled(targetConnection, dbmsid.dbmsid, dbconfig[6]).catch(() => undefined);
     }
   } finally {

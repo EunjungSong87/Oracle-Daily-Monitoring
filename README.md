@@ -21,6 +21,7 @@
 | ‣ Run History | 지난 점검 결과 이력 | 전체 |
 | ‣ Issues | 임계치 위반 티켓 (자동 생성/자동 해결/재오픈, 확인·해결·담당자·댓글) | 전체 |
 | **Monitoring › Alert Log** | 예약 일일점검 때 대상 DB의 `V$DIAG_ALERT_EXT`에서 최근 2일분 ORA-/FAIL 메시지를 모아 적재(중복 제외), DB/기간/ORA 코드/키워드로 검색 + 일자별·ORA 코드별 발생 추이 | 조회: 전체 · 보관 기간 설정: DBA 이상 |
+| **Monitoring › 백업 현황** | 예약 일일점검 때 대상 DB의 `V$RMAN_BACKUP_JOB_DETAILS`에서 최근 1일분 RMAN 백업 작업을 적재, DB별·백업 종류별 마지막 성공 시각/지연 카드 + 소요시간·용량 추이 차트. 성공 백업이 지연 기준(기본 48시간) 동안 없으면 이슈 티켓 (`scripts/add_backup_history.sql` 필요) | 조회: 전체 · 설정: DBA 이상 |
 | **Monitoring › Real-Time** | 2초 간격 실시간 세션 모니터링: Active Session 구성/추이, **SQL 경과 시간 산점도**(MaxGauge 방식, ASH 기준 — 점 클릭/드래그로 상세), 세션 더블클릭 시 **세션 상세**(V$SESSION + ASH 요약 + SQL 전문/통계, V$SQL에 없으면 AWR) | 전체 |
 | **Maintenance › Table Spec** | 스키마/테이블 명세서 엑셀 추출 | DBA 이상 |
 | ‣ Stats Job Status | 통계 수집 스케줄러 잡 현황/수동 실행 | 최고관리자 |
