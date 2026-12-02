@@ -1,0 +1,35 @@
+services:
+  metadb:
+    image: gvenzl/oracle-free:23.4
+    container_name: db-cockpit-linux-test-metadb
+    restart: unless-stopped
+    environment:
+      ORACLE_PASSWORD: OraTest_2026!
+    volumes:
+      - linux_test_metadb_data:/opt/oracle/oradata
+      - ../initdb:/container-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD", "healthcheck.sh"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+
+  app:
+    build:
+      context: ../..
+      dockerfile: docker/linux-app-server/Dockerfile
+    container_name: db-cockpit-linux-test-app
+    restart: unless-stopped
+    depends_on:
+      metadb:
+        condition: service_healthy
+    env_file:
+      - app.env
+    environment:
+      NODE_ORACLEDB_CONNECTIONSTRING: metadb:1521/FREEPDB1
+    ports:
+      - "3001:3000"
+
+volumes:
+  linux_test_metadb_data:

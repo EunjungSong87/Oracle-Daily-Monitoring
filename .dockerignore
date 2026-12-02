@@ -1,0 +1,10 @@
+.git
+instantclient_19_25
+client/node_modules
+reports
+*.xlsx
+*.pptx
+*.pdf
+*.docx
+*.zip
+*.7z

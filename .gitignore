@@ -1,2 +1,4 @@
 .env
 /dist/
+docker/linux-app-server/app.env
+docker/linux-app-server/*.zip
