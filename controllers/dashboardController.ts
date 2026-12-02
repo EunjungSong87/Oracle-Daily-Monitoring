@@ -51,6 +51,18 @@ async function getCapacityTrend(req: Request, res: Response): Promise<void> {
   }
 }
 
+async function getCapacityTotalTrend(req: Request, res: Response): Promise<void> {
+  const dbmsid = dbmsIdOf(req, res);
+  if (dbmsid === null) return;
+  const days = Math.min(Math.max(Number(req.body.days) || 365, 7), 3650);
+  try {
+    res.json({ points: await capacityService.getTotalTrend(dbmsid, days) });
+  } catch (error) {
+    logger.error('Capacity', `용량 합산 추이 조회 오류 (dbmsid=${dbmsid})`, error);
+    res.status(500).json({ message: '합산 추이를 불러오지 못했습니다.' });
+  }
+}
+
 async function saveCapacityConfig(req: Request, res: Response): Promise<void> {
   const num = (value: unknown, min: number, max: number) => {
     const n = Number(value);
@@ -125,4 +137,4 @@ async function saveBackupConfig(req: Request, res: Response): Promise<void> {
   }
 }
 
-export { getDashboard, getCapacity, getCapacityTrend, saveCapacityConfig, getBackup, getBackupTrend, saveBackupConfig };
+export { getDashboard, getCapacity, getCapacityTrend, getCapacityTotalTrend, saveCapacityConfig, getBackup, getBackupTrend, saveBackupConfig };

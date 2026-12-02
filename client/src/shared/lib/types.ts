@@ -1003,6 +1003,14 @@ export interface CapacityPoint {
   max: number;
 }
 
+// DB 전체 합산 추이의 한 점 (그날 그 kind 항목들의 합계)
+export interface CapacityTotalPoint {
+  kind: 'TABLESPACE' | 'ASM';
+  day: string;
+  used: number;
+  max: number;
+}
+
 // ── Monitoring > 백업 현황 (services/backupService.ts) ──
 export interface BackupConfig {
   retentionDays: number;

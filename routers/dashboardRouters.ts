@@ -8,6 +8,7 @@ const router = express.Router();
 router.get('/dashboard', requireScreen('dashboard'), dashboardController.getDashboard);
 router.post('/capacity', requireScreen('capacity'), dashboardController.getCapacity);
 router.post('/capacity/trend', requireScreen('capacity'), dashboardController.getCapacityTrend);
+router.post('/capacity/trend/total', requireScreen('capacity'), dashboardController.getCapacityTotalTrend);
 router.post('/capacity/config', requireScreen('capacity'), requireDba, dashboardController.saveCapacityConfig);
 router.post('/backup', requireScreen('backup'), dashboardController.getBackup);
 router.post('/backup/trend', requireScreen('backup'), dashboardController.getBackupTrend);

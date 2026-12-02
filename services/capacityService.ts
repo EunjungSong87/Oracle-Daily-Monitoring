@@ -1,6 +1,6 @@
 import type oracledb from 'oracledb';
 import * as capacityModel from '../models/capacityModel';
-import type { CapacityConfig, HistoryPoint } from '../models/capacityModel';
+import type { CapacityConfig, HistoryPoint, TotalPoint } from '../models/capacityModel';
 import { forecast, WINDOW_DAYS } from './capacityForecast';
 import type { Forecast } from './capacityForecast';
 import { logger } from '../utils/logger';
@@ -132,6 +132,15 @@ async function getTrend(dbmsId: number | string, kind: string, name: string, day
   }
 }
 
+// DB 전체 합산 추이 — TABLESPACE 합계와 ASM 합계를 kind별로 따로 돌려준다 (둘을 더하면 중복 집계).
+async function getTotalTrend(dbmsId: number | string, days: number): Promise<TotalPoint[]> {
+  try {
+    return await capacityModel.loadTotalHistory(dbmsId, days);
+  } catch (error) {
+    throw new Error('용량 합산 추이 조회 실패', { cause: error });
+  }
+}
+
 async function saveConfig(config: CapacityConfig): Promise<void> {
   try {
     await capacityModel.saveConfig(config);
@@ -140,4 +149,4 @@ async function saveConfig(config: CapacityConfig): Promise<void> {
   }
 }
 
-export { buildItems, buildCapacityTask, collectForScheduled, getCapacity, getTrend, saveConfig };
+export { buildItems, buildCapacityTask, collectForScheduled, getCapacity, getTrend, getTotalTrend, saveConfig };

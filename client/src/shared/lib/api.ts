@@ -30,6 +30,7 @@ import type {
   BackupView,
   CapacityConfig,
   CapacityPoint,
+  CapacityTotalPoint,
   CapacityView,
   CurrentUser,
   Dashboard,
@@ -427,6 +428,12 @@ export function getCapacity(dbmsid: string | number): Promise<CapacityView> {
 
 export async function getCapacityTrend(dbmsid: string | number, kind: string, name: string, days = 365): Promise<CapacityPoint[]> {
   const { points } = await postJson<{ points: CapacityPoint[] }>('/api/capacity/trend', { dbmsid, kind, name, days });
+  return points;
+}
+
+// DB 전체 합산 추이 — TABLESPACE 합계 / ASM 합계가 kind별로 따로 온다.
+export async function getCapacityTotalTrend(dbmsid: string | number, days = 365): Promise<CapacityTotalPoint[]> {
+  const { points } = await postJson<{ points: CapacityTotalPoint[] }>('/api/capacity/trend/total', { dbmsid, days });
   return points;
 }
 

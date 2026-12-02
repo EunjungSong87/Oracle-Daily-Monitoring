@@ -133,4 +133,28 @@ async function loadHistory(dbmsId: number | string, days: number, item: { kind: 
   });
 }
 
-export { collectFromTarget, getConfig, saveConfig, saveSamples, loadHistory, DEFAULT_CONFIG };
+export interface TotalPoint {
+  kind: 'TABLESPACE' | 'ASM';
+  day: string;
+  used: number;
+  max: number;
+}
+
+// DB 하나의 일자별 합계 (기간: 최근 days일). ASM 디스크그룹에는 테이블스페이스 데이터파일이 이미 들어 있어
+// 둘을 더하면 중복 집계가 되므로 kind별로 따로 합산한다.
+async function loadTotalHistory(dbmsId: number | string, days: number): Promise<TotalPoint[]> {
+  return withPool(async (connection) => {
+    const result = await connection.execute<Record<string, any>>(
+      `SELECT kind, TO_CHAR(collected_on, 'YYYY-MM-DD') AS day, SUM(used_bytes) AS used_bytes, SUM(max_bytes) AS max_bytes
+         FROM system.capacity_history
+        WHERE dbms_id = :dbmsId AND collected_on >= TRUNC(SYSDATE) - :days
+        GROUP BY kind, TO_CHAR(collected_on, 'YYYY-MM-DD')
+        ORDER BY kind, day`,
+      { dbmsId: Number(dbmsId), days },
+      { outFormat: oracledb.OUT_FORMAT_OBJECT }
+    );
+    return (result.rows ?? []).map((row) => ({ kind: row.KIND, day: row.DAY, used: Number(row.USED_BYTES), max: Number(row.MAX_BYTES) }));
+  });
+}
+
+export { collectFromTarget, getConfig, saveConfig, saveSamples, loadHistory, loadTotalHistory, DEFAULT_CONFIG };
