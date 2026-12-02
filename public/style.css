@@ -1387,6 +1387,134 @@ table.table {
     min-width: 220px;
 }
 
+/* 실시간 모니터링: 비교할 DB 멀티 선택 (적으면 펼침, 많으면 검색 패널) */
+.rt-db-inline {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.rt-db-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin: 0;
+    padding: 3px 8px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background-color: var(--surface);
+    font-size: 12px;
+    font-weight: 400;
+    cursor: pointer;
+    user-select: none;
+}
+
+.rt-db-item input {
+    width: auto;
+    margin: 0;
+}
+
+.rt-db-item .legend-swatch {
+    margin-right: 0;
+}
+
+.rt-db-item.checked {
+    border-color: var(--primary);
+}
+
+.rt-db-item.error,
+.rt-db-chip.error {
+    border-color: var(--danger, #dc2626);
+}
+
+.rt-db-err {
+    display: inline-block;
+    min-width: 14px;
+    margin-left: 4px;
+    padding: 0 4px;
+    border-radius: 7px;
+    background-color: var(--danger, #dc2626);
+    color: #fff;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 14px;
+    text-align: center;
+}
+
+.rt-db-empty {
+    color: var(--text-muted);
+    font-size: 13px;
+}
+
+.rt-db-dropdown {
+    position: relative;
+}
+
+.rt-db-panel {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    z-index: 50;
+    width: 320px;
+    padding: 8px;
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+}
+
+.rt-db-panel input[type='search'] {
+    width: 100%;
+    margin: 0 0 6px;
+}
+
+.rt-db-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-height: 320px;
+    overflow-y: auto;
+}
+
+.rt-db-list .rt-db-item {
+    border-radius: 6px;
+}
+
+.rt-db-legend {
+    margin: 0 0 10px;
+}
+
+.rt-db-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 8px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: none;
+    color: var(--text-muted);
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.rt-db-chip .legend-swatch {
+    margin-right: 0;
+}
+
+.rt-db-chip strong {
+    color: var(--text);
+}
+
+.rt-db-chip.focus {
+    border-color: var(--primary);
+    color: var(--text);
+    font-weight: 600;
+}
+
+.rt-db-chip.error strong {
+    color: var(--danger, #dc2626);
+}
+
 .rt-status-dot {
     display: inline-block;
     width: 9px;
