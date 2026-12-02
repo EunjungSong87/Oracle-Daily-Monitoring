@@ -1405,6 +1405,9 @@ table.table {
     background-color: var(--surface);
     font-size: 12px;
     font-weight: 400;
+    color: var(--text);
+    text-transform: none;
+    letter-spacing: normal;
     cursor: pointer;
     user-select: none;
 }

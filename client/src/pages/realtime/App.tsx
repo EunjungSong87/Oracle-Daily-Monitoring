@@ -212,13 +212,17 @@ export function App(): ReactElement {
   // ASH since는 DB마다 따로: 포커스가 아닌 DB도 두 번째 폴링부터는 최근 몇 초치만 받게 해 부하를 줄인다.
   const ashSinceRef = useRef(new Map<string, string>());
   // 응답이 늦는 DB(연결 지연 등)에 2초마다 요청이 쌓이지 않도록, 진행 중인 DB는 그 회차를 건너뛴다.
-  const inFlightRef = useRef(new Set<string>());
+  // 단, 진행 중인 요청이 즉시 조회(catchUp — 지난 회차 채우기)면 건너뛰지 않고 끝난 뒤 이어서 조회한다
+  // (건너뛰면 새 회차가 비어 체크를 다시 켜거나 포커스를 바꾼 자리에서 선이 끊긴다).
+  const inFlightRef = useRef(new Map<string, { catchUp: boolean; done: Promise<void> }>());
   // 포커스가 바뀌면 증가 — 바뀌기 전에 보낸 요청의 응답이 새 포커스 화면을 덮어쓰지 않게 한다.
   const focusGenRef = useRef(0);
   const focusRef = useRef(focusId);
   const selectedRef = useRef(selectedIds);
+  const pollingRef = useRef(polling);
   focusRef.current = focusId;
   selectedRef.current = selectedIds;
+  pollingRef.current = polling;
 
   const dbStyles = useMemo(() => assignDbStyles(dbmsRows.map((row) => String(row.ID))), [dbmsRows]);
   const dbNameOf = (id: string): string => dbmsRows.find((row) => String(row.ID) === id)?.DBNAME ?? id;
@@ -376,11 +380,14 @@ export function App(): ReactElement {
     setSelection(null);
     if (focusId) writeStorage(FOCUS_KEY, focusId);
     updateCharts();
+    // 다음 회차(최대 2초)를 기다리지 않고 새 포커스의 세션/블로킹/ASH를 바로 받아온다.
+    if (focusId) catchUp([focusId], true);
   }, [focusId]);
 
-  // 체크박스를 켜고 끄면 비교 차트의 hidden만 바로 갱신한다.
+  // 체크박스를 켜고 끄면 비교 차트의 hidden을 바로 갱신하고, 새로 켠 DB는 바로 한 번 조회해 마지막 회차를 채운다.
   useEffect(() => {
     updateCharts();
+    catchUp(selectedIds, false);
   }, [selectedIds]);
 
   // ASH에서 받은 실행 기록을 합치고, "끝난 실행"만 점으로 만든다.
@@ -409,9 +416,14 @@ export function App(): ReactElement {
   }
 
   // DB 하나 폴링. 실패해도 throw하지 않고 그 DB만 에러 상태로 표시한다 (다른 DB 폴링은 계속).
-  async function pollDb(id: string, tickTime: Date): Promise<void> {
-    if (inFlightRef.current.has(id)) return;
-    inFlightRef.current.add(id);
+  async function pollDb(id: string, tickTime: Date, catchUp = false): Promise<void> {
+    for (let running = inFlightRef.current.get(id); running; running = inFlightRef.current.get(id)) {
+      if (catchUp || !running.catchUp) return;
+      await running.done;
+      if (!selectedRef.current.includes(id)) return; // 기다리는 사이 체크 해제됐으면 조회하지 않는다
+    }
+    let finish = (): void => {};
+    inFlightRef.current.set(id, { catchUp, done: new Promise<void>((resolve) => (finish = resolve)) });
     const gen = focusGenRef.current;
     try {
       const { sessions: fetched, dbNow, executions, blocking: fetchedBlocking } = await pollSessions(id, ashSinceRef.current.get(id) ?? null);
@@ -424,7 +436,9 @@ export function App(): ReactElement {
         counts[s.waitClass] = (counts[s.waitClass] || 0) + 1;
         total += 1;
       });
-      const history = [...(historyRef.current.get(id) ?? []), { time: tickTime, counts, total }].slice(-MAX_SAMPLES);
+      // 같은 회차를 다시 조회한 경우(포커스 전환 직후 즉시 조회 등)는 그 회차 샘플을 새 값으로 바꾼다.
+      const prevHistory = (historyRef.current.get(id) ?? []).filter((h) => h.time !== tickTime);
+      const history = [...prevHistory, { time: tickTime, counts, total }].slice(-MAX_SAMPLES);
       historyRef.current.set(id, history);
 
       setLatestTotals((prev) => ({ ...prev, [id]: total }));
@@ -458,26 +472,39 @@ export function App(): ReactElement {
       if (selectedRef.current.includes(id)) setDbErrors((prev) => ({ ...prev, [id]: errorMessage(error) }));
     } finally {
       inFlightRef.current.delete(id);
+      finish();
     }
   }
 
-  async function pollAll(ids: string[]): Promise<void> {
+  // 한 회차: 그 시점에 선택돼 있는 DB 전체를 병렬로 조회한다 (선택 목록은 ref로 읽어 interval을 다시 만들 필요가 없게).
+  async function pollAll(): Promise<void> {
+    const ids = selectedRef.current;
+    if (ids.length === 0) return;
     const tickTime = new Date();
     tickTimesRef.current = [...tickTimesRef.current, tickTime].slice(-MAX_SAMPLES);
     await Promise.all(ids.map((id) => pollDb(id, tickTime)));
     updateCharts();
   }
 
-  // 폴링 주기 관리 — 선택/포커스/polling이 바뀌면 cleanup에서 이전 interval을 반드시 정리하고
-  // 새로 시작하므로 interval이 겹쳐 2배속으로 폴링되는 일이 구조적으로 없다(useEffect의 기본 동작).
-  const selectedKey = selectedIds.join(',');
+  // 회차 사이에 새로 켠 DB(또는 새 포커스, force)를 바로 조회해 마지막 회차 칸에 채운다.
+  // 새 회차를 따로 만들지 않으므로 체크박스를 빠르게 여러 번 눌러도 x축 간격이 2초로 유지된다.
+  function catchUp(ids: string[], force: boolean): void {
+    const lastTick = tickTimesRef.current[tickTimesRef.current.length - 1];
+    if (!pollingRef.current || !lastTick) return; // 아직 첫 회차 전이면 interval의 첫 조회가 처리한다
+    const targets = force ? ids : ids.filter((id) => !(historyRef.current.get(id) ?? []).some((h) => h.time === lastTick));
+    if (targets.length === 0) return;
+    Promise.all(targets.map((id) => pollDb(id, lastTick, true))).then(updateCharts);
+  }
+
+  // 폴링 주기 관리 — interval은 polling on/off에만 묶는다. 선택/포커스가 바뀔 때마다 interval을
+  // 다시 만들면 즉시 조회 회차가 몰려 생기고, 그때 아직 응답 중인 DB는 건너뛰어 차트가 끊긴다.
+  const hasSelection = selectedIds.length > 0;
   useEffect(() => {
-    if (!polling || selectedIds.length === 0) return;
-    const ids = [...selectedIds];
-    pollAll(ids);
-    const timer = setInterval(() => pollAll(ids), POLL_INTERVAL_MS);
+    if (!polling || !hasSelection) return;
+    pollAll();
+    const timer = setInterval(pollAll, POLL_INTERVAL_MS);
     return () => clearInterval(timer);
-  }, [polling, selectedKey, focusId]);
+  }, [polling, hasSelection]);
 
   // 실행 하나의 상세 창: 그 실행이 돈 구간(시작 ~ 마지막 샘플)의 ASH와 그 SQL을 본다.
   function openExecutionDetail(execution: AshExecution): void {
