@@ -4,10 +4,24 @@ import { PageHeader } from '../../shared/components/PageHeader';
 import { ListToolbar, SortableTh, useListView } from '../../shared/components/ListView';
 import { ToastHost } from '../../shared/components/ToastHost';
 import { isDbaOrAbove, useCurrentUser } from '../../shared/hooks/useCurrentUser';
-import { deleteThreshold, getThresholdList } from '../../shared/lib/api';
+import { deleteThreshold, getThresholdList, thresholdExpectedOf } from '../../shared/lib/api';
 import { showToast } from '../../shared/lib/toastStore';
 import type { ThresholdFormPayload, ThresholdListResponse } from '../../shared/lib/types';
 import { ThresholdModal } from './ThresholdModal';
+
+function formOf(row: Record<string, unknown>): ThresholdFormPayload {
+  return {
+    id: row.ID as string | number,
+    task_id: row.TASK_ID as string | number,
+    column_name: String(row.COLUMN_NAME ?? ''),
+    condition_type: String(row.CONDITION_TYPE ?? ''),
+    operator: String(row.OPERATOR ?? ''),
+    threshold: String(row.THRESHOLD ?? ''),
+    clevel: String(row.CLEVEL ?? ''),
+    message: row.MESSAGE ? String(row.MESSAGE) : '',
+    is_active: String(row.IS_ACTIVE ?? 'Y'),
+  };
+}
 
 // public/monitoringThresholds.html (Thresholds) 포팅.
 export function App(): ReactElement {
@@ -36,30 +50,23 @@ export function App(): ReactElement {
   }
 
   function openEdit(row: Record<string, unknown>): void {
-    setEditing({
-      id: row.ID as string | number,
-      task_id: row.TASK_ID as string | number,
-      column_name: String(row.COLUMN_NAME ?? ''),
-      condition_type: String(row.CONDITION_TYPE ?? ''),
-      operator: String(row.OPERATOR ?? ''),
-      threshold: String(row.THRESHOLD ?? ''),
-      clevel: String(row.CLEVEL ?? ''),
-      message: row.MESSAGE ? String(row.MESSAGE) : '',
-      is_active: String(row.IS_ACTIVE ?? 'Y'),
-    });
+    setEditing(formOf(row));
     setModalOpen(true);
   }
 
-  async function handleDelete(thresholdId: string | number): Promise<void> {
+  // 임계치 id는 추가/수정/삭제 때마다 1..N으로 재정렬된다. 삭제 요청에 화면에서 본 행의 값을 같이 보내,
+  // 그사이 번호가 밀렸으면 서버가 거부(409)하고 목록을 새로 읽는다.
+  async function handleDelete(row: Record<string, unknown>): Promise<void> {
     if (!window.confirm('이 임계치 규칙 항목을 삭제할까요? 되돌릴 수 없습니다.')) return;
+    const form = formOf(row);
     try {
-      await deleteThreshold(thresholdId);
+      await deleteThreshold(form.id!, thresholdExpectedOf(form));
       showToast('임계치 삭제 완료.');
-      fetchThresholds();
     } catch (error) {
       console.error('Error:', error);
-      showToast('요청 처리 중 오류가 발생했습니다.', 'error');
+      showToast(error instanceof Error ? error.message : '요청 처리 중 오류가 발생했습니다.', 'error');
     }
+    fetchThresholds();
   }
 
   return (
@@ -100,7 +107,7 @@ export function App(): ReactElement {
                   <button type="button" className="btn-secondary" onClick={() => openEdit(row)}>
                     수정
                   </button>
-                  <button type="button" className="btn-danger" onClick={() => handleDelete(row.ID as string | number)}>
+                  <button type="button" className="btn-danger" onClick={() => handleDelete(row)}>
                     삭제
                   </button>
                 </td>

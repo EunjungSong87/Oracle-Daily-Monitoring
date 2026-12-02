@@ -3,6 +3,7 @@ import * as dbmsService from '../services/dbmsService';
 import * as historyService from '../services/historyService';
 import * as issuesService from '../services/issuesService';
 import type { IssueStatus } from '../models/issuesModel';
+import type { ThresholdExpected } from '../models/dbmsModel';
 import * as usersService from '../services/usersService';
 import { logger } from '../utils/logger';
 
@@ -198,11 +199,26 @@ async function addThreshold(req: Request, res: Response): Promise<Response | voi
   }
 }
 
+// 임계치 id는 추가/수정/삭제 때마다 1..N으로 재정렬되므로, 수정/삭제는 화면에서 본 행의 원래 값(expected)도 받아
+// 그 id가 아직 같은 규칙인지 확인한다. 아니면 409 — 다른 규칙을 잘못 고치거나 지우지 않게.
+const STALE_THRESHOLD = '임계치 목록이 그사이 바뀌었습니다. 새로고침한 뒤 다시 시도하세요.';
+
+function thresholdExpectedOf(body: Record<string, any>): ThresholdExpected | null {
+  const expected = body?.expected;
+  if (!expected || typeof expected !== 'object') return null;
+  const { task_id, column_name, condition_type, operator, threshold, clevel } = expected;
+  if (task_id === undefined || !column_name || !condition_type || !operator || !clevel) return null;
+  return { task_id, column_name, condition_type, operator, threshold: threshold ?? null, clevel };
+}
+
 async function modifyThreshold(req: Request, res: Response): Promise<Response | void> {
+  const expected = thresholdExpectedOf(req.body);
+  if (!expected || req.body.id === undefined) return res.status(400).json({ message: '수정할 임계치 정보가 올바르지 않습니다.' });
   try {
     const { id, task_id, column_name, condition_type, operator, threshold, clevel, message, is_active } = req.body;
     const thresholdInfo = { id, task_id, column_name, condition_type, operator, threshold, clevel, message, is_active };
-    const queryResults = await dbmsService.modifyThreshold(thresholdInfo);
+    const queryResults = await dbmsService.modifyThreshold(thresholdInfo, expected);
+    if (queryResults === 0) return res.status(409).json({ message: STALE_THRESHOLD });
     return res.json(queryResults);
   } catch (error) {
     logger.error('Threshold', '임계치 수정 오류', error);
@@ -211,9 +227,12 @@ async function modifyThreshold(req: Request, res: Response): Promise<Response | 
 }
 
 async function deleteThreshold(req: Request, res: Response): Promise<Response | void> {
+  const expected = thresholdExpectedOf(req.body);
+  const thresholdId = req.body?.thresholdId;
+  if (!expected || thresholdId === undefined) return res.status(400).json({ message: '삭제할 임계치 정보가 올바르지 않습니다.' });
   try {
-    const thresholdId = req.body;
-    const queryResults = await dbmsService.deleteThreshold(thresholdId);
+    const queryResults = await dbmsService.deleteThreshold(thresholdId, expected);
+    if (queryResults === 0) return res.status(409).json({ message: STALE_THRESHOLD });
     return res.json(queryResults);
   } catch (error) {
     logger.error('Threshold', '임계치 삭제 오류', error);

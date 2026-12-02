@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactElement } from 're
 import { AppHeader } from '../../shared/components/AppHeader';
 import { PageHeader } from '../../shared/components/PageHeader';
 import { ListToolbar, SortableTh, useListView } from '../../shared/components/ListView';
+import { rowNumbersById } from '../../shared/lib/rowNumbers';
 import { ToastHost } from '../../shared/components/ToastHost';
 import { isDbaOrAbove, useCurrentUser } from '../../shared/hooks/useCurrentUser';
 import { deleteDbms, getDbmsList } from '../../shared/lib/api';
@@ -19,6 +20,7 @@ export function App(): ReactElement {
 
   const columns = useMemo(() => data?.columns ?? [], [data]);
   const view = useListView(data?.rows, columns);
+  const rowNumbers = useMemo(() => rowNumbersById(data?.rows), [data]);
 
   const fetchDbmses = useCallback(() => {
     getDbmsList()
@@ -80,6 +82,7 @@ export function App(): ReactElement {
       <table id="dbmses-list" className="table">
         <thead>
           <tr>
+            <th>No.</th>
             {columns.map((column) => <SortableTh key={column} column={column} view={view} />)}
             {canManage && <th>관리</th>}
           </tr>
@@ -87,6 +90,7 @@ export function App(): ReactElement {
         <tbody>
           {view.rows.map((row) => (
             <tr key={String(row.ID)}>
+              <td>{rowNumbers.get(String(row.ID)) ?? ''}</td>
               {columns.map((column) => (
                 <td key={column}>{String(row[column] ?? '')}</td>
               ))}
@@ -104,7 +108,7 @@ export function App(): ReactElement {
           ))}
           {data && view.rows.length === 0 && (
             <tr>
-              <td className="table-empty" colSpan={columns.length + (canManage ? 1 : 0)}>
+              <td className="table-empty" colSpan={columns.length + 1 + (canManage ? 1 : 0)}>
                 {view.total === 0 ? '등록된 DB가 없습니다.' : '검색 조건에 맞는 항목이 없습니다.'}
               </td>
             </tr>

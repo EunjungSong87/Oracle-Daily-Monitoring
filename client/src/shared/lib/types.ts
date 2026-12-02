@@ -153,6 +153,17 @@ export interface ThresholdListResponse {
   rows: ThresholdRow[];
 }
 
+// 임계치 수정/삭제 때 "화면에서 본 행"의 원래 값. 임계치 id는 변경 때마다 1..N으로 재정렬되므로
+// 서버가 그 id가 아직 같은 규칙인지 확인하는 데 쓴다 (다르면 409).
+export interface ThresholdExpected {
+  task_id: string | number;
+  column_name: string;
+  condition_type: string;
+  operator: string;
+  threshold: string;
+  clevel: string;
+}
+
 export interface ThresholdFormPayload {
   id?: string | number;
   task_id: string | number;

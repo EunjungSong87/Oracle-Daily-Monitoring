@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactElement } from 'react';
 import { Modal } from '../../shared/components/Modal';
-import { addThreshold, getScriptList, modifyThreshold } from '../../shared/lib/api';
+import { addThreshold, getScriptList, modifyThreshold, thresholdExpectedOf } from '../../shared/lib/api';
 import { showToast } from '../../shared/lib/toastStore';
 import type { ThresholdFormPayload } from '../../shared/lib/types';
 
@@ -47,7 +47,8 @@ export function ThresholdModal({ open, editing, onClose, onSaved }: Props): Reac
     event.preventDefault();
     try {
       if (isEdit) {
-        await modifyThreshold({ ...form, id: editing!.id });
+        // 원래 값(editing)을 같이 보내 그 id가 아직 같은 규칙인지 서버가 확인한다 (id는 변경 때마다 재정렬됨).
+        await modifyThreshold({ ...form, id: editing!.id }, thresholdExpectedOf(editing!));
         showToast('임계치 수정 완료.');
       } else {
         await addThreshold(form);
@@ -56,7 +57,7 @@ export function ThresholdModal({ open, editing, onClose, onSaved }: Props): Reac
       onSaved();
     } catch (error) {
       console.error('Error:', error);
-      showToast('요청 처리 중 오류가 발생했습니다.', 'error');
+      showToast(error instanceof Error ? error.message : '요청 처리 중 오류가 발생했습니다.', 'error');
     }
   }
 

@@ -77,6 +77,7 @@ import type {
   StatsJobRow,
   TableSpecSchemas,
   TestConnectionResult,
+  ThresholdExpected,
   ThresholdFormPayload,
   ThresholdListResponse,
   UserAddPayload,
@@ -224,12 +225,18 @@ export function addThreshold(payload: ThresholdFormPayload): Promise<unknown> {
   return postJson('/api/addThreshold', payload);
 }
 
-export function modifyThreshold(payload: ThresholdFormPayload): Promise<unknown> {
-  return postJson('/api/modifyThreshold', payload);
+export function modifyThreshold(payload: ThresholdFormPayload, expected: ThresholdExpected): Promise<unknown> {
+  return postJson('/api/modifyThreshold', { ...payload, expected });
 }
 
-export function deleteThreshold(thresholdId: string | number): Promise<unknown> {
-  return postJson('/api/deleteThreshold', { thresholdId });
+export function deleteThreshold(thresholdId: string | number, expected: ThresholdExpected): Promise<unknown> {
+  return postJson('/api/deleteThreshold', { thresholdId, expected });
+}
+
+// 목록 행(또는 수정 폼의 원래 값)에서 임계치 수정/삭제용 expected를 만든다.
+export function thresholdExpectedOf(row: ThresholdFormPayload): ThresholdExpected {
+  const { task_id, column_name, condition_type, operator, threshold, clevel } = row;
+  return { task_id, column_name, condition_type, operator, threshold, clevel };
 }
 
 // ── Users ────────────────────────────────────────────────────────────────────

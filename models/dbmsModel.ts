@@ -381,64 +381,132 @@ async function getActiveThresholds(): Promise<Record<string, any>[]> {
   }
 }
 
-async function addThreshold(thresholdInfo: ThresholdInfo): Promise<number> {
+// ── 임계치 ID 재정렬 ──
+// monitoring_thresholds.id는 다른 테이블이 참조하지 않으므로, 추가/수정/삭제 때마다 같은 트랜잭션에서
+// 실제 PK를 1..N(기존 id 순서 유지)으로 빈틈없이 다시 매긴다. (대상 DB·스크립트 id는 이력/티켓/진행 중 작업이
+// 참조해 바꾸지 않고, 화면 번호만 1..N으로 보여준다.)
+// 동시에 두 요청이 재정렬하거나 MAX+1을 같이 읽지 않도록 트랜잭션 시작 시 테이블을 EXCLUSIVE로 잠근다(커밋/롤백 때 해제).
+// 시퀀스를 쓰지 않으므로(MAX+1) ALTER SEQUENCE(DDL = 암묵 커밋)가 필요 없다.
+
+const THRESHOLD_TABLE = 'system.monitoring_thresholds';
+
+async function lockThresholds(connection: oracledb.Connection): Promise<void> {
+  await connection.execute(`LOCK TABLE ${THRESHOLD_TABLE} IN EXCLUSIVE MODE`);
+}
+
+// 이미 1..N이면 아무것도 하지 않는다. 아니면 2단계로 옮긴다:
+// ① 모든 행을 기존 어떤 id와도 겹치지 않는 음수 구간(new_id - offset)으로 옮기고 ② offset을 더해 1..N으로 맞춘다.
+// 각 단계 중간에 PK가 다른 행과 겹치는 순간이 없다. 반환값: id가 바뀐 행 수.
+async function renumberThresholds(connection: oracledb.Connection): Promise<number> {
+  const stat = await connection.execute<[number, number | null, number | null, number]>(
+    `SELECT COUNT(*), MIN(id), MAX(id), NVL(MAX(ABS(id)), 0) FROM ${THRESHOLD_TABLE}`
+  );
+  const [count, minId, maxId, maxAbs] = stat.rows?.[0] ?? [0, null, null, 0];
+  if (count === 0 || (minId === 1 && maxId === count)) return 0;
+
+  const offset = maxAbs + count + 1;
+  const moved = await connection.execute(
+    `MERGE INTO ${THRESHOLD_TABLE} t
+     USING (SELECT ROWID AS rid, ROW_NUMBER() OVER (ORDER BY id) AS new_id FROM ${THRESHOLD_TABLE}) s
+        ON (t.ROWID = s.rid)
+      WHEN MATCHED THEN UPDATE SET t.id = s.new_id - :offset`,
+    { offset }
+  );
+  await connection.execute(`UPDATE ${THRESHOLD_TABLE} SET id = id + :offset`, { offset });
+  return moved.rowsAffected ?? 0;
+}
+
+// 잠금 → 작업 → 재정렬 → 커밋을 한 트랜잭션으로. 어디서든 실패하면 전부 롤백한다.
+async function withThresholdTransaction<T>(work: (connection: oracledb.Connection) => Promise<T>): Promise<T> {
   let connection: oracledb.Connection | undefined;
   try {
     const pool = await db.initializeDB();
     connection = await pool.getConnection();
-    const maxRes = await connection.execute<any[]>('select nvl(max(id),0)+1 as nextid from system.monitoring_thresholds');
-    const nextId = maxRes.rows?.[0][0];
-    const sql = `insert into system.monitoring_thresholds
-                      (id, task_id, column_name, condition_type, operator, threshold, clevel, message, is_active, created_at)
-                   values (:id, :task_id, :column_name, :condition_type, :operator, :threshold, :clevel, :message, :is_active, sysdate)`;
-    const bindParams = { id: nextId, ...thresholdInfo };
-
-    const result = await connection.execute(sql, bindParams, { autoCommit: true });
-
-    return result.rowsAffected ?? 0;
+    await lockThresholds(connection);
+    const result = await work(connection);
+    await renumberThresholds(connection);
+    await connection.commit();
+    return result;
+  } catch (error) {
+    if (connection) await connection.rollback().catch(() => undefined);
+    throw error;
   } finally {
-    if (connection) {
-      await connection.close();
-    }
+    if (connection) await connection.close();
   }
 }
 
-async function modifyThreshold(thresholdInfo: ThresholdInfo): Promise<number> {
-  let connection: oracledb.Connection | undefined;
-  try {
-    const pool = await db.initializeDB();
-    connection = await pool.getConnection();
-    const sql = `update system.monitoring_thresholds
+// 수정/삭제 요청이 "화면에서 본 그 행"을 가리키는지 확인하는 조건. id가 재정렬되므로, 다른 사람이 그사이
+// 행을 지워 번호가 밀렸으면 같은 id가 다른 규칙을 가리킬 수 있다 — 그때는 0건 처리(화면 새로고침 안내).
+export interface ThresholdExpected {
+  task_id: number | string;
+  column_name: string;
+  condition_type: string;
+  operator: string;
+  threshold: string | null;
+  clevel: string;
+}
+
+const EXPECTED_ROW_SQL = `task_id = :exp_task_id AND column_name = :exp_column_name AND condition_type = :exp_condition_type
+  AND operator = :exp_operator AND DECODE(threshold, :exp_threshold, 1, 0) = 1 AND clevel = :exp_clevel`;
+
+function expectedBinds(expected: ThresholdExpected): Record<string, unknown> {
+  return {
+    exp_task_id: expected.task_id,
+    exp_column_name: expected.column_name,
+    exp_condition_type: expected.condition_type,
+    exp_operator: expected.operator,
+    exp_threshold: expected.threshold ?? null,
+    exp_clevel: expected.clevel,
+  };
+}
+
+async function addThreshold(thresholdInfo: ThresholdInfo): Promise<number> {
+  return withThresholdTransaction(async (connection) => {
+    // 잠근 뒤 재정렬하고 MAX+1을 쓰므로 새 행은 항상 N+1이 된다.
+    await renumberThresholds(connection);
+    const maxRes = await connection.execute<any[]>(`select nvl(max(id),0)+1 as nextid from ${THRESHOLD_TABLE}`);
+    const nextId = maxRes.rows?.[0][0];
+    const sql = `insert into ${THRESHOLD_TABLE}
+                      (id, task_id, column_name, condition_type, operator, threshold, clevel, message, is_active, created_at)
+                   values (:id, :task_id, :column_name, :condition_type, :operator, :threshold, :clevel, :message, :is_active, sysdate)`;
+    const { task_id, column_name, condition_type, operator, threshold, clevel, message, is_active } = thresholdInfo;
+    const result = await connection.execute(sql, { id: nextId, task_id, column_name, condition_type, operator, threshold, clevel, message, is_active });
+    return result.rowsAffected ?? 0;
+  });
+}
+
+async function modifyThreshold(thresholdInfo: ThresholdInfo, expected: ThresholdExpected): Promise<number> {
+  return withThresholdTransaction(async (connection) => {
+    const sql = `update ${THRESHOLD_TABLE}
                       set task_id = :task_id, column_name = :column_name, condition_type = :condition_type,
                           operator = :operator, threshold = :threshold, clevel = :clevel,
                           message = :message, is_active = :is_active
-                    where id = :id`;
-
-    const result = await connection.execute(sql, thresholdInfo as unknown as oracledb.BindParameters, { autoCommit: true });
-
+                    where id = :id AND ${EXPECTED_ROW_SQL}`;
+    const { id, task_id, column_name, condition_type, operator, threshold, clevel, message, is_active } = thresholdInfo;
+    const result = await connection.execute(sql, {
+      id,
+      task_id,
+      column_name,
+      condition_type,
+      operator,
+      threshold,
+      clevel,
+      message,
+      is_active,
+      ...expectedBinds(expected),
+    });
     return result.rowsAffected ?? 0;
-  } finally {
-    if (connection) {
-      await connection.close();
-    }
-  }
+  });
 }
 
-async function deleteThreshold(thresholdId: Record<string, any>): Promise<number> {
-  let connection: oracledb.Connection | undefined;
-  try {
-    const pool = await db.initializeDB();
-    connection = await pool.getConnection();
-    const sql = 'delete from system.monitoring_thresholds where id = :thresholdId';
-
-    const result = await connection.execute(sql, thresholdId, { autoCommit: true });
-
+async function deleteThreshold(thresholdId: number | string, expected: ThresholdExpected): Promise<number> {
+  return withThresholdTransaction(async (connection) => {
+    const result = await connection.execute(`delete from ${THRESHOLD_TABLE} where id = :id AND ${EXPECTED_ROW_SQL}`, {
+      id: thresholdId,
+      ...expectedBinds(expected),
+    });
     return result.rowsAffected ?? 0;
-  } finally {
-    if (connection) {
-      await connection.close();
-    }
-  }
+  });
 }
 
 // 예약 실행(자동 점검) 설정을 조회합니다. 설정 행이 없으면 기본값(미사용)을 반환합니다.
@@ -544,6 +612,7 @@ export {
   addThreshold,
   modifyThreshold,
   deleteThreshold,
+  renumberThresholds,
   getScheduleConfig,
   saveScheduleConfig,
   setAutoScheduleTargets,

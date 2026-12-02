@@ -4,6 +4,7 @@ import type {
   DbmsInfo,
   ScriptInfo,
   ThresholdInfo,
+  ThresholdExpected,
   QueryResult,
   ScheduleConfig,
   TestConnectionInput,
@@ -359,17 +360,18 @@ async function addThreshold(thresholdInfo: ThresholdInfo): Promise<number> {
   }
 }
 
-async function modifyThreshold(thresholdInfo: ThresholdInfo): Promise<number> {
+// 반환 0 = 화면에서 본 행이 더 이상 그 id에 없음 (그사이 다른 수정/삭제로 번호가 재정렬됨)
+async function modifyThreshold(thresholdInfo: ThresholdInfo, expected: ThresholdExpected): Promise<number> {
   try {
-    return await dbmsList.modifyThreshold(thresholdInfo);
+    return await dbmsList.modifyThreshold(thresholdInfo, expected);
   } catch (error) {
     throw new Error('임계치 수정 실패', { cause: error });
   }
 }
 
-async function deleteThreshold(thresholdId: Record<string, any>): Promise<number> {
+async function deleteThreshold(thresholdId: number | string, expected: ThresholdExpected): Promise<number> {
   try {
-    return await dbmsList.deleteThreshold(thresholdId);
+    return await dbmsList.deleteThreshold(thresholdId, expected);
   } catch (error) {
     throw new Error('임계치 삭제 실패', { cause: error });
   }
